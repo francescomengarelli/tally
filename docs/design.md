@@ -67,7 +67,7 @@ something the user maintains:
 
 `.claude.json` is per account. `tally login` seeds a new one with the main
 account's `mcpServers` and `theme`, so user MCP servers carry over. MCP
-logins (in `.credentials.json`) are per account and must be done once each.
+logins (in the account's login, below) are per account and must be done once each.
 
 ## Commands
 
@@ -109,8 +109,14 @@ is never picked.
 
 For each account, in parallel (one thread each, scoped):
 
-1. Read `<dir>/.credentials.json` → `claudeAiOauth` (`accessToken`,
-   `refreshToken`, `expiresAt`, `rateLimitTier`).
+1. Read the login → `claudeAiOauth` (`accessToken`, `refreshToken`,
+   `expiresAt`, `rateLimitTier`). Like Claude Code, on macOS look first in
+   the login keychain (through `/usr/bin/security`) for the item
+   `Claude Code-credentials`, suffixed for any folder but the main one with
+   `-` and the first 8 hex digits of the folder's sha256; else read
+   `<dir>/.credentials.json`. A refreshed login goes back where it was found.
+   `TALLY_SECURITY` replaces the `security` tool, and set empty turns the
+   keychain off (the tests do).
 2. If the access token has **already** expired, refresh it (below).
 3. `GET https://api.anthropic.com/api/oauth/usage` with
    `Authorization: Bearer <token>` and `anthropic-beta: oauth-2025-04-20`.

@@ -37,7 +37,9 @@ impl Env {
             .env("TALLY_CLAUDE", fake)
             .env_remove("CLAUDE_CONFIG_DIR")
             .env_remove("TALLY_ACCOUNT")
-            .env("NO_COLOR", "1");
+            .env("NO_COLOR", "1")
+            // never the real keychain
+            .env("TALLY_SECURITY", "");
         cmd
     }
 

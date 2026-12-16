@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::api::{self, ApiError, Tokens, Usage};
 use crate::config::Account;
-use crate::credentials;
+use crate::credentials::{self, Place};
 
 /// The network side, so tests can script it.
 pub trait Net: Sync {
@@ -102,18 +102,12 @@ fn expired_path(account: &Account, cache_dir: &Path) -> PathBuf {
     cache_dir.join(format!("{}.expired", account.name))
 }
 
-/// When the login file last changed: tells a dead login from a new one
-/// without keeping any token.
 fn login_stamp(account: &Account) -> Option<String> {
-    let at = fs::metadata(account.dir.join(".credentials.json"))
-        .and_then(|m| m.modified())
-        .ok()?;
-    let since = at.duration_since(std::time::UNIX_EPOCH).ok()?;
-    Some(since.as_nanos().to_string())
+    credentials::stamp(&Place::of(account))
 }
 
 /// Remember that this login was refused, so nothing tries it again until
-/// the file changes (a new login).
+/// the login changes (a new one).
 fn mark_expired(account: &Account, cache_dir: &Path) {
     let Some(stamp) = login_stamp(account) else {
         return;
@@ -141,7 +135,7 @@ pub fn from_cache(
     max_age: SignedDuration,
     at: Timestamp,
 ) -> Status {
-    if let Ok(None) = credentials::read(&account.dir) {
+    if let Ok(None) = credentials::read(&Place::of(account)) {
         return Status::NotLoggedIn;
     }
     if is_marked_expired(account, cache_dir) {
@@ -184,7 +178,7 @@ pub fn status(
         None => Status::Unavailable,
     };
 
-    let oauth = match credentials::read(&account.dir) {
+    let oauth = match credentials::read(&Place::of(account)) {
         Ok(Some(o)) => o,
         Ok(None) => return Status::NotLoggedIn,
         Err(_) => return fallback(cache),
@@ -258,7 +252,7 @@ fn renew(account: &Account, cache_dir: &Path, at_ms: i64, net: &dyn Net) -> Rene
     // The lock is released when `lock` drops, after the tokens are stored.
 
     // Someone else may have refreshed since the caller looked.
-    let oauth = match credentials::read(&account.dir) {
+    let oauth = match credentials::read(&Place::of(account)) {
         Ok(Some(o)) => o,
         Ok(None) => return Renewed::Done(Status::NotLoggedIn),
         Err(_) => return Renewed::Offline,
@@ -274,7 +268,7 @@ fn renew(account: &Account, cache_dir: &Path, at_ms: i64, net: &dyn Net) -> Rene
             let expires_at = at_ms.saturating_add(t.expires_in.max(0).saturating_mul(1000));
             let store = || {
                 credentials::store_tokens(
-                    &account.dir,
+                    &Place::of(account),
                     &t.access_token,
                     t.refresh_token.as_deref(),
                     expires_at,
@@ -287,7 +281,7 @@ fn renew(account: &Account, cache_dir: &Path, at_ms: i64, net: &dyn Net) -> Rene
         }
         Err(ApiError::Unauthorized) => {
             // Claude may have just refreshed it: look once more.
-            match credentials::read(&account.dir) {
+            match credentials::read(&Place::of(account)) {
                 Ok(Some(o)) if o.expires_at > at_ms => Renewed::Token(o.access_token),
                 _ => Renewed::Done(Status::LoginExpired),
             }
@@ -504,7 +498,7 @@ mod tests {
         assert!(matches!(s, Status::Ready { .. }));
         assert_eq!(*net.refresh_calls.lock().unwrap(), vec!["r1"]);
         assert_eq!(*net.usage_calls.lock().unwrap(), vec!["new"]);
-        let o = credentials::read(&a.dir).unwrap().unwrap();
+        let o = credentials::read(&Place::of(&a)).unwrap().unwrap();
         assert_eq!(o.access_token, "new");
         assert_eq!(o.refresh_token.as_deref(), Some("r2"));
         assert_eq!(o.expires_at, 1_000_000 + 100_000);
@@ -768,7 +762,7 @@ mod tests {
         );
         let s = status(&a, &t.path().join("c"), MIN, ts(1000), &net);
         assert!(matches!(s, Status::Ready { .. }));
-        let o = credentials::read(&a.dir).unwrap().unwrap();
+        let o = credentials::read(&Place::of(&a)).unwrap().unwrap();
         assert_eq!(o.expires_at, i64::MAX);
     }
 

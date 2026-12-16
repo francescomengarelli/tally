@@ -66,7 +66,7 @@ pub fn build(ctx: &Context, statuses: Vec<Status>) -> Snapshot {
     let logins: Vec<Option<credentials::Oauth>> = ctx
         .accounts
         .iter()
-        .map(|a| credentials::read(&a.dir).ok().flatten())
+        .map(|a| credentials::read(&credentials::Place::of(a)).ok().flatten())
         .collect();
     let plans: Vec<(f64, bool)> = ctx
         .accounts

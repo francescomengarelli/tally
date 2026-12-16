@@ -26,7 +26,10 @@ pub fn run(ctx: &Context, account: Option<&str>, args: &[String]) -> Result<()> 
     };
     let account = ctx.account(&name).expect("checked above");
 
-    if !matches!(credentials::read(&account.dir), Ok(Some(_))) {
+    if !matches!(
+        credentials::read(&credentials::Place::of(account)),
+        Ok(Some(_))
+    ) {
         eprintln!(
             "tally: {name} is not logged in → tally login {name}",
             name = account.name
